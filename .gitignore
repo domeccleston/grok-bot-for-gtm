@@ -1,0 +1,14 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local secrets, snapshots & UI overlays (never commit)
+.env
+.env.*
+!.env.example
+.local/
+
+# OS / editor artifacts
+.DS_Store
+*.log
