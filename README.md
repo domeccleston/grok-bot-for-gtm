@@ -19,7 +19,7 @@ Minimal template repository for running a GTM team on **Grok Bot**: shared skill
 Requires Node.js 20+.
 
 ```bash
-npm run install:app
+npm install
 npm run dev
 ```
 

@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "type": "module",
   "scripts": {
-    "install:app": "npm install --prefix app",
+    "postinstall": "npm install --prefix app",
     "dev": "npm run dev --prefix app",
     "build": "npm run build --prefix app",
     "typecheck": "npm run typecheck --prefix app",

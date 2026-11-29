@@ -31,7 +31,7 @@ async function main() {
   const env = loadEnv(REPO_ROOT);
 
   if (listOnly) {
-    console.log("Registered GTM Brain adapters:\n");
+    console.log("Registered adapters:\n");
     for (const adapter of ADAPTERS) {
       const ready = adapter.isConfigured(env, REPO_ROOT);
       const snapPath = path.join(SNAPSHOTS_DIR, adapter.snapshotFile);
