@@ -1,31 +1,21 @@
 # Data Source Adapters
 
-Adapters implement the read-only observability layer of the **Centralised Core**. Each adapter lives in its own folder under `adapters/<id>/index.mjs` and exports a single object conforming to `GtmAdapter` (see `adapters/types.d.ts`).
+Read-only snapshot pullers that feed live data into `app/`. Each adapter lives in `adapters/<id>/index.mjs` and exports `{ id, name, layer, snapshotFile, isConfigured, pull, normalize }`.
 
-## Included Adapters
+| Adapter | Env Var(s) | Snapshot |
+| --- | --- | --- |
+| `grok` | `GROK_COOKIES_PATH`, optional `GROK_TEAM_ID` | `.local/snapshots/grok.json` |
+| `attio` | `ATTIO_API_KEY` | `.local/snapshots/attio.json` |
+| `polytomic` | `POLYTOMIC_API_KEY` | `.local/snapshots/polytomic.json` |
 
-| Adapter | Layer | Env Vars | Snapshot Output |
-| --- | --- | --- | --- |
-| `grok` | `agents` | `GROK_COOKIES_PATH`, optional `GROK_TEAM_ID` | `.local/snapshots/grok.json` |
-| `attio` | `crm` | `ATTIO_API_KEY` | `.local/snapshots/attio.json` |
-| `polytomic` | `core-data` | `POLYTOMIC_API_KEY` | `.local/snapshots/polytomic.json` |
-
-## Running Sync
+## Usage
 
 ```bash
-# List all adapters and whether they are configured in .env
-npm run sync -- --list
-
-# Pull all configured adapters
-npm run sync
-
-# Pull specific adapters only
-npm run sync -- --only attio,polytomic
+npm run sync:list                # Show configured adapters
+npm run sync                     # Pull all configured adapters
+npm run sync -- --only attio     # Pull a specific adapter
 ```
 
-## Adding a New Adapter (e.g. HubSpot, Salesforce, Hightouch, Gong, Slack)
+## Adding an adapter
 
-1. Copy `adapters/_template/index.mjs` to `adapters/<your-source>/index.mjs`.
-2. Implement `isConfigured(env)`, `pull(ctx)` (strictly read-only), and `normalize(snapshot, brain)`.
-3. Register it in `adapters/registry.mjs`.
-4. Add its env var to `.env.example` and run `npm run sync -- --only <your-source>`.
+Copy `adapters/_template/index.mjs` to `adapters/<name>/index.mjs`, implement `isConfigured`, `pull`, and `normalize`, and register it in `adapters/registry.mjs`.

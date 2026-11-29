@@ -76,12 +76,6 @@ function inferProcessArea(name = "") {
   return "Sales";
 }
 
-function looksCoreProcess(name = "") {
-  return /handoff|routing|inbound|crm sweep|hygiene|enrichment|scoring|ticket watch|signup/i.test(
-    name
-  );
-}
-
 function resolveCookiesPath(env, repoRoot) {
   const raw = env.GROK_COOKIES_PATH || "./.local/cookies.json";
   return path.isAbsolute(raw) ? raw : path.resolve(repoRoot, raw);
@@ -145,8 +139,7 @@ export const grokAdapter = {
   snapshotFile: "grok.json",
 
   isConfigured(env, repoRoot) {
-    const p = resolveCookiesPath(env, repoRoot);
-    return fs.existsSync(p);
+    return fs.existsSync(resolveCookiesPath(env, repoRoot));
   },
 
   async pull({ env, repoRoot, log }) {
@@ -164,7 +157,6 @@ export const grokAdapter = {
     const teamName = teams.find((t) => t.id === teamId)?.name || `Team ${teamId}`;
     log(`Team: ${teamName} (id=${teamId})`);
 
-    // 1. Paginate all bots
     const allBots = [];
     let pageToken = "";
     let pages = 0;
@@ -187,7 +179,6 @@ export const grokAdapter = {
     }
     log(`Pulled ${allBots.length} bots across ${pages} page(s)`);
 
-    // 2. Pull sharing/access metadata in batches of 50
     const accessByAgentId = {};
     for (let i = 0; i < allBots.length; i += 50) {
       const batch = allBots.slice(i, i + 50).map((b) => b.agentId);
@@ -211,7 +202,6 @@ export const grokAdapter = {
       }
     }
 
-    // 3. Parallel fetch of default bots, routine spend, team spend, usage, plugins, rules
     const now = Date.now();
     const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
 
@@ -250,7 +240,6 @@ export const grokAdapter = {
       }
     }
 
-    // 4. Aggregate 30d event counts per member (strictly aggregate — zero chat inspection)
     const membersList = spendRes.json?.teamMemberSpend || [];
     const memberUsage30d = {};
     await Promise.all(
@@ -306,7 +295,7 @@ export const grokAdapter = {
     };
   },
 
-  normalize(snapshot, brain = {}, overlay = {}) {
+  normalize(snapshot, localConfig = {}, overlay = {}) {
     const members = snapshot.members || [];
     const allBots = snapshot.allBots || [];
     const accessByAgentId = snapshot.accessByAgentId || {};
@@ -317,7 +306,7 @@ export const grokAdapter = {
     const defaultById = Object.fromEntries(defaultBots.map((d) => [d.agentId, d]));
 
     const excludedOwners = new Set(
-      (brain.team?.excludePersonalBotsOf || []).map((x) =>
+      (localConfig.excludePersonalBotsOf || []).map((x) =>
         String(x).toLowerCase()
       )
     );
@@ -347,13 +336,6 @@ export const grokAdapter = {
       });
     }
 
-    // Index charters & recipes from brain/bots/*
-    const brainBotsByName = new Map();
-    for (const b of [...(brain.teamBots || []), ...(brain.repRecipes || [])]) {
-      if (b.name) brainBotsByName.set(b.name.toLowerCase(), b);
-      if (b.slug) brainBotsByName.set(b.slug.toLowerCase(), b);
-    }
-
     const agents = [];
     for (const bot of allBots) {
       const isShared = Boolean(
@@ -366,44 +348,26 @@ export const grokAdapter = {
       const runs30d = linkedRoutines.reduce((s, r) => s + r.runs30d, 0);
       const tokens30d = linkedRoutines.reduce((s, r) => s + r.totalTokens, 0);
       const def = defaultById[bot.agentId];
-      const brainDoc =
-        brainBotsByName.get((bot.name || "").toLowerCase()) ||
-        brainBotsByName.get(slugify(bot.name || "")) ||
-        null;
 
       const include =
-        isShared ||
-        Boolean(brainDoc) ||
-        linkedRoutines.length > 0 ||
-        Boolean(def?.description);
+        isShared || linkedRoutines.length > 0 || Boolean(def?.description);
       if (!include) continue;
 
       const aOv = overlay.agents?.[bot.agentId] || {};
-      const coreLikeRoutine = linkedRoutines.some((r) =>
-        looksCoreProcess(r.name)
-      );
-      const promotionCandidate = !isShared && (coreLikeRoutine || runs30d >= 20);
-
-      const defaultStatus =
-        brainDoc?.stage ||
-        (isShared
-          ? runs30d > 0 || def?.description
-            ? "Production"
-            : "Shadow"
-          : promotionCandidate
-            ? "Pilot"
-            : runs30d > 0
-              ? "Production"
-              : "Onboarding");
+      const defaultStatus = isShared
+        ? runs30d > 0 || def?.description
+          ? "Production"
+          : "Shadow"
+        : runs30d > 0
+          ? "Production"
+          : "Onboarding";
 
       const ownerName = bot.ownerDisplayName || bot.ownerUserEmail || "Unknown";
-      const inferredSystems = brainDoc?.systems?.length
-        ? [...brainDoc.systems]
-        : inferSystemsFromText(
-            `${bot.name || ""} ${def?.description || ""} ${linkedRoutines
-              .map((r) => r.name)
-              .join(" ")}`
-          );
+      const inferredSystems = inferSystemsFromText(
+        `${bot.name || ""} ${def?.description || ""} ${linkedRoutines
+          .map((r) => r.name)
+          .join(" ")}`
+      );
 
       const tokenLabel =
         tokens30d >= 1e6
@@ -417,25 +381,13 @@ export const grokAdapter = {
         name: bot.name || "(Unnamed)",
         platform: "Grok Bot",
         shared: isShared,
-        track:
-          brainDoc?.track ||
-          (isShared && !promotionCandidate && coreLikeRoutine
-            ? "direct-central"
-            : "flywheel"),
-        promotionCandidate,
-        brainDocPath: brainDoc?.filePath || null,
-        standardSlug: brainDoc?.standard || null,
         createdAt: bot.createdAt || null,
         tenureDays: daysSince(bot.createdAt),
         onboardingStatus: aOv.onboardingStatus || defaultStatus,
         owner: ownerName,
         ownerInitials: initialsOf(ownerName),
         process:
-          aOv.process ||
-          brainDoc?.process ||
-          linkedRoutines[0]?.name ||
-          bot.name ||
-          "Unassigned",
+          aOv.process || linkedRoutines[0]?.name || bot.name || "Unassigned",
         systems: inferredSystems,
         runs30d,
         tokens30d,
@@ -446,8 +398,7 @@ export const grokAdapter = {
             : isShared
               ? "Shared team bot · interactive usage"
               : "Interactive / on-demand usage",
-        scope:
-          aOv.scope || brainDoc?.summary || def?.description || null,
+        scope: aOv.scope || def?.description || null,
         routines: linkedRoutines,
       });
     }
@@ -459,21 +410,14 @@ export const grokAdapter = {
       );
       const pOv = overlay.processes?.[r.automationId] || {};
       const nameLower = (r.name || "").toLowerCase();
-      const defaultMode =
-        /draft|brief|prep|check|triage/.test(nameLower)
-          ? "Agent-Assisted"
-          : "Automated";
-      const isCoreRoutine = isShared || looksCoreProcess(r.name);
-      const boundaryWarning =
-        !isShared && looksCoreProcess(r.name)
-          ? "Shadow core: company-wide routine running inside an unshared personal bot — candidate to graduate to a shared team bot."
-          : undefined;
+      const defaultMode = /draft|brief|prep|check|triage/.test(nameLower)
+        ? "Agent-Assisted"
+        : "Automated";
 
       return {
         id: r.automationId,
         name: r.name,
         area: pOv.area || inferProcessArea(r.name),
-        ownership: pOv.ownership || (isCoreRoutine ? "core" : "edge"),
         mode: pOv.mode || defaultMode,
         owner: bot?.ownerDisplayName || bot?.ownerUserEmail || "Unknown",
         agentName: bot?.name || String(r.agentId || "").slice(0, 8),
@@ -482,7 +426,6 @@ export const grokAdapter = {
         runs30d: Number(r.runCount || 0),
         tokens30d: Number(r.totalTokens || 0),
         source: "Grok Routine",
-        boundaryWarning,
       };
     });
 

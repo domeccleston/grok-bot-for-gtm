@@ -1,0 +1,5 @@
+# Protect shared skills and commercial context so GTM can browse and load
+# them without editing main directly. Replace with your GitHub team handle.
+/skills/          @your-org/gtm-engineering
+/context/         @your-org/gtm-engineering
+/.cursor-plugin/  @your-org/gtm-engineering

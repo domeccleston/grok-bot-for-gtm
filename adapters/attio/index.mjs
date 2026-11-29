@@ -93,9 +93,7 @@ export const attioAdapter = {
 
   async pull({ env, log }) {
     const apiKey = env.ATTIO_API_KEY;
-    if (!apiKey) {
-      throw new Error("Missing ATTIO_API_KEY in .env");
-    }
+    if (!apiKey) throw new Error("Missing ATTIO_API_KEY in .env");
 
     const [selfRes, membersRes, objectsRes, listsRes, webhooksRes] =
       await Promise.all([
@@ -209,7 +207,7 @@ export const attioAdapter = {
     };
   },
 
-  normalize(snapshot, brain = {}, overlay = {}) {
+  normalize(snapshot, localConfig = {}, overlay = {}) {
     const deals = snapshot.deals || [];
     const attioMembers = snapshot.workspaceMembers || [];
     const memberById = {};
@@ -219,20 +217,12 @@ export const attioAdapter = {
       if (id && name) memberById[id] = name;
     }
 
-    // Read standards directly from brain/standards/crm-hygiene.md
-    const hygieneStd = brain.standardsBySlug?.["crm-hygiene"]?.meta || {};
-    const requireNextStep = hygieneStd.require_next_step !== false;
-    const requireCloseDate = hygieneStd.require_close_date !== false;
-    const staleDays = Number(hygieneStd.stale_deal_days || 14);
-
-    const dealOwnerAttr = brain.team?.attio?.dealOwnerAttribute || "owner";
-    const excludedStages = (brain.team?.attio?.excludedStages || []).map((s) =>
+    const dealOwnerAttr = localConfig.attio?.dealOwnerAttribute || "owner";
+    const excludedStages = (localConfig.attio?.excludedStages || []).map((s) =>
       String(s).toLowerCase()
     );
 
     const repOutcomes = {};
-    const nowMs = Date.now();
-
     for (const d of deals) {
       const owner = resolveDealOwner(d, dealOwnerAttr, memberById);
       const st = d.values?.stage?.[0]?.status?.title || "";
@@ -242,11 +232,6 @@ export const attioAdapter = {
       const val = Number(d.values?.value?.[0]?.currency_value || 0);
       const hasNext = Boolean(d.values?.next_steps?.[0]?.value?.trim());
       const hasClose = Boolean(d.values?.close_date?.[0]?.value);
-      const lastUpdated =
-        d.values?.stage?.[0]?.active_from || d.created_at || null;
-      const isStale =
-        lastUpdated &&
-        nowMs - Date.parse(lastUpdated) > staleDays * 24 * 60 * 60 * 1000;
 
       if (!repOutcomes[owner]) {
         repOutcomes[owner] = {
@@ -257,7 +242,6 @@ export const attioAdapter = {
           lostDeals: 0,
           missingNextStep: 0,
           missingCloseDate: 0,
-          staleDeals: 0,
         };
       }
 
@@ -276,13 +260,11 @@ export const attioAdapter = {
       } else {
         r.openDeals++;
         r.openPipelineUsd += val;
-        if (requireNextStep && !hasNext) r.missingNextStep++;
-        if (requireCloseDate && !hasClose) r.missingCloseDate++;
-        if (isStale) r.staleDeals++;
+        if (!hasNext) r.missingNextStep++;
+        if (!hasClose) r.missingCloseDate++;
       }
     }
 
-    // Build Attio system entity & attribute fill rates
     const fillRates = snapshot.fillRatesByObject || {};
     const attioObjects = snapshot.objects || [];
     const entities = ["deals", "companies", "people"]

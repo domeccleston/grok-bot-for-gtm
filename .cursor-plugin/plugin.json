@@ -1,0 +1,9 @@
+{
+  "name": "gtm-skills",
+  "version": "0.1.0",
+  "description": "Shared GTM skills (call prep, CRM hygiene, pricing check) and company context.",
+  "author": {
+    "name": "GTM Engineering"
+  },
+  "skills": "./skills"
+}

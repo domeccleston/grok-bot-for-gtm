@@ -1,0 +1,16 @@
+{
+  "name": "gtm-team-skills",
+  "owner": {
+    "name": "GTM Engineering"
+  },
+  "metadata": {
+    "description": "Shared Grok Bot skills and commercial context for the GTM team."
+  },
+  "plugins": [
+    {
+      "name": "gtm-skills",
+      "source": ".",
+      "description": "Shared GTM skills (call prep, CRM hygiene, pricing check) and company context."
+    }
+  ]
+}
